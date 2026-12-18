@@ -37,17 +37,11 @@ jobs:
           task_args: "trakt_trending --download_cover"
           token: ${{ github.token }}
 
-      - name: Set up Python
-        uses: astral-sh/setup-uv@v7
-        with:
-          working-directory: lib/cover_generator
-
-      - name: Run script
-        working-directory: lib/cover_generator
+      - name: Generate covers
         run: |
-          uv run main.py 'scifi' '科幻' 'Sci-fi'
-          uv run main.py 'hot' '热门追更' 'Hot'
-          uv run main.py 'trakt' '热门趋势' 'Trending'
+          ./emos generate_cover 'scifi' '科幻' 'Sci-fi' --style 9
+          ./emos generate_cover 'hot' '热门追更' 'Hot' --style 14
+          ./emos generate_cover 'trakt' '热门趋势' 'Trending' --style 10
 
       - uses: bxb100/.github/.github/actions/commit@main
         with:

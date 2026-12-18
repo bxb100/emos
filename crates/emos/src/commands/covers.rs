@@ -1,3 +1,8 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+
 use anyhow::Result;
 use futures_util::future::join_all;
 use tmdb_client::Client as TmdbClient;
@@ -9,11 +14,59 @@ use crate::watchlist::MediaType;
 use crate::watchlist::WatchlistVideo;
 
 const MAX_POSTERS: usize = 10;
+const COVER_MEDIA_BASE: &str =
+    "https://media.githubusercontent.com/media/bxb100/emos/refs/heads/main/data/covers";
+
+pub(crate) fn cover_url(namespace: &str) -> String {
+    resolve_cover_url(&workspace_root().join("data/covers"), namespace)
+}
+
+/// Resolve the cover URL from `data/covers/manifest.json`, falling back to the legacy PNG URL.
+fn resolve_cover_url(covers: &Path, namespace: &str) -> String {
+    if let Ok(payload) = fs::read(covers.join("manifest.json"))
+        && let Ok(manifest) = serde_json::from_slice::<BTreeMap<String, String>>(&payload)
+        && let Some(file) = manifest.get(namespace)
+        && !file.is_empty()
+        && !file.contains(['/', '\\'])
+        && covers.join(file).is_file()
+    {
+        return format!("{COVER_MEDIA_BASE}/{file}");
+    }
+    format!("{COVER_MEDIA_BASE}/{namespace}.png")
+}
 
 #[derive(Debug, PartialEq, Eq)]
 struct CoverCandidate {
     is_movie: bool,
     tmdb_id: String,
+}
+
+pub(crate) struct GenerateCoverRequest {
+    pub(crate) namespace: String,
+    pub(crate) output: Option<PathBuf>,
+    pub(crate) config: cover_gen::CoverConfig,
+}
+
+pub(crate) fn generate_cover(mut req: GenerateCoverRequest) -> Result<()> {
+    let base_covers_dir = default_covers_dir();
+    if req.config.inputs.is_empty() {
+        req.config.inputs = vec![base_covers_dir.join(&req.namespace)];
+    }
+    let output_dir = req.output.unwrap_or(base_covers_dir);
+
+    let path = cover_gen::generate_and_publish(&req.namespace, &output_dir, &req.config)?;
+    println!("{}", path.display());
+    Ok(())
+}
+
+fn default_covers_dir() -> PathBuf {
+    if let Ok(cwd) = std::env::current_dir() {
+        let local = cwd.join("data/covers");
+        if local.is_dir() {
+            return local;
+        }
+    }
+    workspace_root().join("data/covers")
 }
 
 pub(crate) async fn download_covers(
@@ -93,6 +146,41 @@ async fn download_candidates(candidates: Vec<CoverCandidate>, namespace: &str) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cover_url_reads_root_manifest_with_legacy_fallback() {
+        let covers = tempfile::tempdir().unwrap();
+        let legacy = format!("{COVER_MEDIA_BASE}/hot.png");
+        let url = |ns: &str| resolve_cover_url(covers.path(), ns);
+
+        // Missing manifest falls back to legacy PNG URL.
+        assert_eq!(url("hot"), legacy);
+
+        // Manifest entry pointing to a non-existent file falls back to legacy URL.
+        let manifest = covers.path().join("manifest.json");
+        fs::write(&manifest, r#"{"hot":"hot-261219.gif"}"#).unwrap();
+        assert_eq!(url("hot"), legacy);
+
+        // Existing dated file returns assembled media URL; missing task falls back.
+        fs::write(covers.path().join("hot-261219.gif"), b"gif").unwrap();
+        assert_eq!(url("hot"), format!("{COVER_MEDIA_BASE}/hot-261219.gif"));
+        assert_eq!(url("scifi"), format!("{COVER_MEDIA_BASE}/scifi.png"));
+
+        // Path separators or traversal are rejected and fall back to legacy URL.
+        fs::write(covers.path().join("hot.png"), b"legacy").unwrap();
+        fs::write(&manifest, r#"{"hot":"../hot.png"}"#).unwrap();
+        assert_eq!(url("hot"), legacy);
+        fs::write(&manifest, r#"{"hot":"sub/hot-261219.gif"}"#).unwrap();
+        assert_eq!(url("hot"), legacy);
+
+        // Empty filename falls back to legacy URL.
+        fs::write(&manifest, r#"{"hot":""}"#).unwrap();
+        assert_eq!(url("hot"), legacy);
+
+        // Malformed JSON falls back to legacy URL.
+        fs::write(&manifest, b"{").unwrap();
+        assert_eq!(url("hot"), legacy);
+    }
 
     #[test]
     fn trakt_cover_candidates_preserve_mixed_rank_and_cap_at_ten() {

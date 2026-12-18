@@ -18,6 +18,7 @@ trakt-client = { path = "crates/trakt-client" }
 emos-db = { path = "crates/emos-db" }
 emos-http = { path = "crates/emos-http" }
 emos-cache = { path = "crates/emos-cache" }
+cover-gen = { path = "crates/cover-gen" }
 
 # External dependencies
 reqwest = { version = "0.13.5", features = [
@@ -52,6 +53,20 @@ sqlx = { version = "0.9.1", features = [
 clap = { version = "4.6.10", features = ["derive"] }
 futures-util = "0.3.34"
 tempfile = "3.27.0"
+image = { version = "0.25", default-features = false, features = [
+  "jpeg",
+  "png",
+  "webp",
+  "gif",
+] }
+fast_image_resize = { version = "6", features = ["image"] }
+tiny-skia = "0.12"
+swash = "0.2"
+gif = "0.14"
+quantette = "0.6"
+rayon = "1.10"
+roxmltree = "0.21"
+webp-animation = "0.10"
 
 [workspace.lints.rust]
 unknown_lints = "deny"
@@ -68,3 +83,24 @@ lto = true        # Enable Link Time Optimization
 codegen-units = 1 # Reduce number of codegen units to increase optimizations.
 panic = "abort"   # Abort on panic
 strip = true      # Automatically strip symbols from the binary.
+
+[profile.release.package.cover-gen]
+opt-level = 3
+
+[profile.release.package.fast_image_resize]
+opt-level = 3
+
+[profile.release.package.quantette]
+opt-level = 3
+
+[profile.release.package.tiny-skia]
+opt-level = 3
+
+[profile.release.package.gif]
+opt-level = 3
+
+[profile.release.package.webp-animation]
+opt-level = 3
+
+[profile.release.package.libwebp-sys2]
+opt-level = 3

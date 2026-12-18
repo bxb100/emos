@@ -68,7 +68,7 @@ fn write_watchlist(tv: &[TvSeries], movie: &[Movie]) -> Result<()> {
     write_dynamic_watchlist(
         filename,
         "TMDB 科幻",
-        "https://media.githubusercontent.com/media/bxb100/emos/refs/heads/main/data/covers/scifi.png",
+        &crate::commands::covers::cover_url("scifi"),
         videos,
     )?;
 

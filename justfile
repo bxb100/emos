@@ -38,8 +38,8 @@ tmdb_download_cover:
     @cargo run tmdb_download_cover --video --id 1389149 --id 991494 --id 4247 --id 1319280 --id 1233413 --namespace cs
     @cargo run tmdb_download_cover --id 1408 --id 59941 --id 65733 --id 1399 --id 2734 --namespace cs
 
-gen namespace zh en:
-    @just --justfile ./lib/cover_generator/Justfile gen {{quote(namespace)}} {{quote(zh)}} {{quote(en)}}
+gen namespace zh en *args:
+    @cargo run --release -- generate_cover {{quote(namespace)}} {{quote(zh)}} {{quote(en)}} {{args}}
 
 dist:
     @cargo x dist --package emos --strip true

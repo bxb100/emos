@@ -9,8 +9,6 @@ use crate::watchlist::write_dynamic_watchlist;
 
 const OUTPUT_FILE: &str = "trakt_trending.json";
 const COVER_NAMESPACE: &str = "trakt";
-const COVER_URL: &str =
-    "https://media.githubusercontent.com/media/bxb100/emos/refs/heads/main/data/covers/trakt.png";
 
 /// Builds a standalone dynamic list from <https://app.trakt.tv/discover/trending>.
 pub(crate) async fn generate_trending_watchlist(download_cover: bool) -> Result<()> {
@@ -29,7 +27,12 @@ pub(crate) async fn generate_trending_watchlist(download_cover: bool) -> Result<
         crate::commands::covers::download_watchlist_posters(&media, COVER_NAMESPACE).await?;
     }
 
-    write_dynamic_watchlist(OUTPUT_FILE, "Trakt 热门趋势", COVER_URL, media)
+    write_dynamic_watchlist(
+        OUTPUT_FILE,
+        "Trakt 热门趋势",
+        &crate::commands::covers::cover_url(COVER_NAMESPACE),
+        media,
+    )
 }
 
 fn rank_trending_videos(items: &[TrendingItem]) -> Vec<WatchlistVideo> {

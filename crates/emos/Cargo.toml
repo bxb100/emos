@@ -17,6 +17,7 @@ douban-client.workspace = true
 tmdb-client.workspace = true
 trakt-client.workspace = true
 emos-cache.workspace = true
+cover-gen.workspace = true
 
 tokio.workspace = true
 futures-util.workspace = true
@@ -31,6 +32,8 @@ serde.workspace = true
 serde_json.workspace = true
 reqwest.workspace = true
 
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

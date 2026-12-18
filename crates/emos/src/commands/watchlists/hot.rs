@@ -56,7 +56,7 @@ pub(crate) async fn generate_hot_watchlist(douban_user_id: Option<String>) -> an
     write_dynamic_watchlist(
         "watch_hot_video.json",
         "热门追更",
-        "https://media.githubusercontent.com/media/bxb100/emos/refs/heads/main/data/covers/hot.png",
+        &crate::commands::covers::cover_url("hot"),
         data,
     )?;
 
