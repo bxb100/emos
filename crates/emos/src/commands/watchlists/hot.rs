@@ -3,7 +3,10 @@ use douban_client::collections::CollectionItem;
 use douban_client::collections::CollectionPage;
 use douban_client::subject::SubjectKind;
 use emos_cache::FileCache;
+use jiff::Timestamp;
 use regex::Regex;
+use serde::Deserialize;
+use serde::Serialize;
 use tmdb_client::Client as TmdbClient;
 use tmdb_client::media::MediaItem::Movie;
 use tmdb_client::media::MediaItem::Tv;
@@ -11,13 +14,21 @@ use tracing::debug;
 use tracing::info;
 
 use crate::files::workspace_root;
-use crate::ranking::recency_score;
+use crate::ranking::Sort;
 use crate::watchlist::MediaType;
 use crate::watchlist::WatchlistVideo;
 use crate::watchlist::write_dynamic_watchlist;
 
-type VideoCache = FileCache<Vec<WatchlistVideo>>;
-const DOUBAN_VIDEO_CACHE_KEY_PREFIX: &str = "douban_video_last_air_date_v1";
+type VideoCache = FileCache<Vec<DoubanMatch>>;
+const DOUBAN_VIDEO_CACHE_KEY_PREFIX: &str = "douban_video_air_date_v2";
+
+#[derive(Debug, Serialize, Deserialize)]
+struct DoubanMatch {
+    tmdb_id: u64,
+    tmdb_type: MediaType,
+    title: String,
+    date: Option<String>,
+}
 
 pub(crate) async fn generate_hot_watchlist(douban_user_id: Option<String>) -> anyhow::Result<()> {
     let mut data = fetch_douban_videos(douban_user_id).await?;
@@ -97,7 +108,7 @@ async fn fetch_douban_videos(
     let res = fetch_douban_collections(&api).await?;
 
     let tmdb = TmdbClient::from_env()?;
-    let cache = VideoCache::new(workspace_root().join("data/cache/simple_cache.bin"));
+    let cache = VideoCache::new(workspace_root().join("data/cache/simple_cache"));
     let mut video_res = Vec::new();
     for item in res {
         if let Ok(videos) = match_douban_video(
@@ -136,7 +147,20 @@ async fn fetch_douban_videos(
         }
     }
 
-    Ok(video_res)
+    cache.save()?;
+
+    let today = Timestamp::now()
+        .to_zoned_datetime(jiff::tz::get!("Asia/Shanghai"))
+        .date();
+    Ok(video_res
+        .into_iter()
+        .map(|item| WatchlistVideo {
+            tmdb_id: item.tmdb_id,
+            tmdb_type: item.tmdb_type,
+            title: item.title,
+            sort: Sort::by_recency(item.date.as_deref(), today),
+        })
+        .collect())
 }
 
 async fn fetch_tmdb_videos(api: &TmdbClient) -> anyhow::Result<Vec<WatchlistVideo>> {
@@ -149,7 +173,7 @@ async fn fetch_tmdb_videos(api: &TmdbClient) -> anyhow::Result<Vec<WatchlistVide
                 tmdb_id: s.id,
                 tmdb_type: MediaType::Tv,
                 title: s.name.to_string(),
-                sort: 100,
+                sort: Sort::default(),
             }))
         };
         if let Ok(data) = api.movie_popular(Some(_page)).await {
@@ -157,7 +181,7 @@ async fn fetch_tmdb_videos(api: &TmdbClient) -> anyhow::Result<Vec<WatchlistVide
                 tmdb_id: s.id,
                 tmdb_type: MediaType::Movie,
                 title: s.title.to_string(),
-                sort: 100,
+                sort: Sort::default(),
             }))
         };
 
@@ -173,89 +197,66 @@ async fn match_douban_video(
     item_id: &str,
     item_title: &str,
     year: Option<impl AsRef<str>>,
-) -> anyhow::Result<Vec<WatchlistVideo>> {
+) -> anyhow::Result<Vec<DoubanMatch>> {
     let id = format!("{DOUBAN_VIDEO_CACHE_KEY_PREFIX}_{item_id}");
-
-    // empty data fallback to re-fetch
-    let videos = if let Ok(Some(data)) = cache.get(&id).await
+    if let Ok(Some(data)) = cache.get(&id)
         && !data.is_empty()
     {
         debug!("Cache hit for {}: {:?}", id, data);
-        data
-    } else {
-        let title = strip_season_suffix(item_title);
-
-        let v = match kind {
-            SubjectKind::Movie => {
-                let res = tmdb.search_movie(&title, year, None).await?;
-                info!("Movie {id} {title} found {}", res.total_results);
-                res.results
-                    .iter()
-                    .map(|m| WatchlistVideo {
-                        tmdb_id: m.id,
-                        tmdb_type: MediaType::Movie,
-                        title: m.title.to_owned(),
-                        sort: recency_score(m.release_date.as_ref()),
-                    })
-                    .collect::<Vec<_>>()
-            }
-            SubjectKind::Tv => {
-                let res = tmdb.search_tv(&title, year, None).await?;
-                info!("TV {id} {title} found {}", res.total_results);
-                let mut videos = Vec::with_capacity(res.results.len());
-                for m in &res.results {
-                    videos.push(WatchlistVideo {
-                        tmdb_id: m.id,
-                        tmdb_type: MediaType::Tv,
-                        title: m.name.to_owned(),
-                        sort: tv_recency_score(tmdb, m.id, m.first_air_date.as_ref()).await,
-                    });
-                }
-                videos
-            }
-            SubjectKind::Unknown(s) => {
-                let res = tmdb.search_multi(&title, None).await?;
-                info!("Unknown {id} {s} found {}", res.total_results);
-                let mut videos = Vec::with_capacity(res.results.len());
-                for item in &res.results {
-                    match item {
-                        Tv(t) => {
-                            videos.push(WatchlistVideo {
-                                tmdb_id: t.id,
-                                tmdb_type: MediaType::Tv,
-                                title: t.name.clone(),
-                                sort: tv_recency_score(tmdb, t.id, t.first_air_date.as_ref()).await,
-                            });
-                        }
-                        Movie(m) => videos.push(WatchlistVideo {
-                            tmdb_id: m.id,
-                            tmdb_type: MediaType::Movie,
-                            title: m.title.clone(),
-                            sort: recency_score(m.release_date.as_ref()),
-                        }),
-                        _ => {}
-                    }
-                }
-                videos
-            }
-        };
-
-        debug!("{id} found {v:?}");
-        cache.set(id, &v).await?;
-        v
-    };
-    Ok(videos.into_iter().take(2).collect())
-}
-
-async fn tv_recency_score(
-    tmdb: &TmdbClient,
-    tmdb_id: u64,
-    fallback_first_air_date: Option<&String>,
-) -> i64 {
-    match tmdb.tv_details(tmdb_id).await {
-        Ok(details) => recency_score(Some(details.last_air_date)),
-        Err(_) => recency_score(fallback_first_air_date),
+        return Ok(data);
     }
+
+    let title = strip_season_suffix(item_title);
+    let matches = match kind {
+        SubjectKind::Movie => tmdb
+            .search_movie(&title, year, None)
+            .await?
+            .results
+            .into_iter()
+            .map(Movie)
+            .collect(),
+        SubjectKind::Tv => tmdb
+            .search_tv(&title, year, None)
+            .await?
+            .results
+            .into_iter()
+            .map(Tv)
+            .collect(),
+        SubjectKind::Unknown(_) => tmdb.search_multi(&title, None).await?.results,
+    };
+
+    let mut videos = Vec::new();
+    for item in matches {
+        videos.push(match item {
+            Movie(movie) => DoubanMatch {
+                tmdb_id: movie.id,
+                tmdb_type: MediaType::Movie,
+                title: movie.title,
+                date: movie.release_date,
+            },
+            Tv(tv) => {
+                let date = tmdb
+                    .tv_details(tv.id)
+                    .await
+                    .ok()
+                    .map(|details| details.last_air_date)
+                    .filter(|date| !date.is_empty())
+                    .or(tv.first_air_date);
+                DoubanMatch {
+                    tmdb_id: tv.id,
+                    tmdb_type: MediaType::Tv,
+                    title: tv.name,
+                    date,
+                }
+            }
+            _ => continue,
+        });
+        if videos.len() == 2 {
+            break;
+        }
+    }
+    cache.set(id, &videos)?;
+    Ok(videos)
 }
 
 #[inline]

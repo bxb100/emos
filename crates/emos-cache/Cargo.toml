@@ -8,16 +8,20 @@ publish = false
 
 [dependencies]
 anyhow.workspace = true
-tokio.workspace = true
+foldhash = "0.2.0"
+lz4_flex = { version = "0.14.2", default-features = false, features = [
+  "std",
+  "safe-encode",
+  "safe-decode",
+  "checked-decode",
+] }
+parking_lot = "0.12.5"
+postcard = { version = "1.2.0", default-features = false, features = [
+  "use-std",
+] }
 serde.workspace = true
-tempfile = "3.19.1"
-rmp-serde = "1.3.0"
-brotli = "8"
+tempfile.workspace = true
 tracing.workspace = true
-
-[dev-dependencies]
-tokio.workspace = true
-serde.workspace = true
 
 [lints]
 workspace = true

@@ -216,7 +216,7 @@ impl AuthClient {
                         .context("Trakt device authorization expired while reading its token")?
                         .context("failed to decode Trakt OAuth token")?;
                     token.validate()?;
-                    self.persist_token(&token).await?;
+                    self.persist_token(&token)?;
                     return Ok(());
                 }
                 StatusCode::BAD_REQUEST => {
@@ -252,15 +252,13 @@ impl AuthClient {
         }
     }
 
-    async fn persist_token(&self, token: &TokenBundle) -> anyhow::Result<()> {
+    fn persist_token(&self, token: &TokenBundle) -> anyhow::Result<()> {
         let token_cache = self.token_cache();
         token_cache
             .set(self.token_cache_key.clone(), token)
-            .await
             .context("failed to update the cached Trakt token")?;
         token_cache
             .save()
-            .await
             .context("failed to persist the cached Trakt token")
     }
 
@@ -439,8 +437,7 @@ mod tests {
         let auth = test_auth("http://127.0.0.1:9", &cache_path)?;
         let cached = auth
             .token_cache()
-            .get(&auth.token_cache_key)
-            .await?
+            .get(&auth.token_cache_key)?
             .context("token should be persisted across instances")?;
         assert_eq!(cached.access_token, "first-access");
 

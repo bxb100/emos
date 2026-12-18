@@ -1,5 +1,6 @@
-//! A persistent file cache with MessagePack serialization and Brotli compression.
+//! A fast persistent file cache backed by `postcard` value encoding and LZ4 snapshots.
 
-mod file;
+mod codec;
+mod store;
 
-pub use file::FileCache;
+pub use store::FileCache;

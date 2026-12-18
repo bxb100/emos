@@ -2,46 +2,21 @@ use anyhow::Result;
 use rand::rng;
 use rand::seq::IteratorRandom;
 use tmdb_client::Client as TmdbClient;
-use tmdb_client::media::Page;
 use tmdb_client::movie::Movie;
 use tmdb_client::tv::TvSeries;
 use tracing::debug;
 
 use crate::files::download_cover_images;
 use crate::files::workspace_root;
-use crate::ranking::normalize_score;
+use crate::ranking::Sort;
 use crate::watchlist::MediaType;
 use crate::watchlist::WatchlistVideo;
 use crate::watchlist::write_dynamic_watchlist;
 
-macro_rules! load_all {
-    ($api:expr, $fun:expr, $type:ty) => {{
-        let mut page = 1;
-        let mut result: Vec<$type> = vec![];
-
-        loop {
-            let res: Page<$type> = $fun($api, Some(page)).await?;
-            if page >= res.total_pages {
-                break;
-            }
-            if res.results.is_empty() {
-                break;
-            }
-            result.extend(res.results);
-            page += 1;
-        }
-
-        tracing::info!("{} load {} items", stringify!($fun), result.len());
-
-        result
-    }};
-}
-
 pub(crate) async fn generate_scifi_watchlist(should_download_posters: bool) -> Result<()> {
     let api = TmdbClient::from_env()?;
 
-    let tv = load_all!(&api, TmdbClient::high_rated_scifi_tv, TvSeries);
-    let movie = load_all!(&api, TmdbClient::high_rated_scifi_movie, Movie);
+    let (tv, movie) = api.high_rated_scifi().await?;
 
     debug!("tv: {:?}, movie: {:?}", tv, movie);
 
@@ -49,9 +24,7 @@ pub(crate) async fn generate_scifi_watchlist(should_download_posters: bool) -> R
         download_posters(&tv, &movie).await?;
     }
 
-    write_watchlist(&tv, &movie).await?;
-
-    Ok(())
+    write_watchlist(&tv, &movie)
 }
 
 async fn download_posters(tv: &[TvSeries], movie: &[Movie]) -> Result<()> {
@@ -72,27 +45,25 @@ async fn download_posters(tv: &[TvSeries], movie: &[Movie]) -> Result<()> {
     Ok(())
 }
 
-async fn write_watchlist(tv: &[TvSeries], movie: &[Movie]) -> Result<()> {
+fn write_watchlist(tv: &[TvSeries], movie: &[Movie]) -> Result<()> {
     let filename = "tmdb_scifi.json";
 
-    let mut videos = tv
+    let videos = tv
         .iter()
         .enumerate()
         .map(|(i, s)| WatchlistVideo {
             tmdb_id: s.id,
             tmdb_type: MediaType::Tv,
             title: s.name.to_string(),
-            sort: normalize_score(i as i64, 0, tv.len() as i64),
+            sort: Sort::from_index(i, tv.len()),
         })
         .chain(movie.iter().enumerate().map(|(i, s)| WatchlistVideo {
             tmdb_id: s.id,
             tmdb_type: MediaType::Movie,
             title: s.title.to_string(),
-            sort: normalize_score(i as i64, 0, movie.len() as i64),
+            sort: Sort::from_index(i, movie.len()),
         }))
         .collect::<Vec<_>>();
-
-    videos.sort_by_key(|m| m.sort);
 
     write_dynamic_watchlist(
         filename,

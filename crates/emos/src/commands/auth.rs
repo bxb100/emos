@@ -10,7 +10,7 @@ pub(crate) async fn authorize_trakt() -> Result<()> {
     println!("等待 Trakt 授权…");
 
     auth.complete_device_authorization(authorization).await?;
-    println!("Trakt 授权成功，token 已保存到 data/cache/trakt_auth.mpbr");
+    println!("Trakt 授权成功，token 已保存到 data/cache/trakt_auth.ecache");
 
     Ok(())
 }

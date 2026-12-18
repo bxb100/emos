@@ -89,18 +89,11 @@ impl VideoRepository {
         if todb_ids.is_empty() {
             anyhow::bail!("Cannot create SQL IN clause from empty vector");
         }
-        let id_str = todb_ids
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join(",");
-        // https://github.com/launchbadge/sqlx/blob/main/FAQ.md#how-can-i-do-a-select--where-foo-in--query
-        query_scalar(&format!(
-            "select todb_id from video where todb_id in ({id_str})"
-        ))
-        .fetch_all(&self.pool)
-        .await
-        .map_err(Into::into)
+        query_scalar("select todb_id from video where todb_id in (select value from json_each(?))")
+            .bind(Json(todb_ids))
+            .fetch_all(&self.pool)
+            .await
+            .map_err(Into::into)
     }
 
     /// Finds titles matching a trimmed prefix using SQLite's `LIKE` semantics.
@@ -123,6 +116,25 @@ mod tests {
     use tracing::Level;
 
     use super::*;
+
+    #[tokio::test]
+    async fn existing_ids_preserve_integer_precision_and_ignore_duplicates() -> Result<()> {
+        let pool = SqlitePool::connect("sqlite::memory:").await?;
+        sqlx::query("create table video (todb_id integer primary key)")
+            .execute(&pool)
+            .await?;
+        sqlx::query("insert into video (todb_id) values (?), (7)")
+            .bind(i64::MAX)
+            .execute(&pool)
+            .await?;
+
+        let repository = VideoRepository { pool };
+        let ids = repository
+            .existing_todb_ids(vec![i64::MAX, 42, i64::MAX])
+            .await?;
+        assert_eq!(ids, [i64::MAX]);
+        Ok(())
+    }
 
     #[tokio::test]
     async fn open_video_catalog() -> anyhow::Result<()> {

@@ -2,7 +2,7 @@ use anyhow::Result;
 use trakt_client::Client as TraktClient;
 use trakt_client::trending::TrendingItem;
 
-use crate::ranking::normalize_score;
+use crate::ranking::Sort;
 use crate::watchlist::MediaType;
 use crate::watchlist::WatchlistVideo;
 use crate::watchlist::write_dynamic_watchlist;
@@ -46,9 +46,8 @@ fn rank_trending_videos(items: &[TrendingItem]) -> Vec<WatchlistVideo> {
             Some((title.clone(), tmdb_id?, tmdb_type))
         })
         .collect::<Vec<_>>();
-    let last_rank = ranked_items.len().saturating_sub(1) as i64;
+    let len = ranked_items.len();
 
-    let last_rank = last_rank + 1;
     ranked_items
         .into_iter()
         .enumerate()
@@ -56,7 +55,7 @@ fn rank_trending_videos(items: &[TrendingItem]) -> Vec<WatchlistVideo> {
             tmdb_id,
             tmdb_type,
             title,
-            sort: normalize_score((rank + 1) as i64, 0, last_rank),
+            sort: Sort::from_index(rank, len),
         })
         .collect()
 }
@@ -111,11 +110,11 @@ mod tests {
         assert_eq!(media[0].tmdb_id, 101);
         assert_eq!(media[0].tmdb_type, MediaType::Movie);
         assert_eq!(media[0].title, "Movie");
-        assert_eq!(media[0].sort, 1);
+        assert_eq!(media[0].sort, Sort::from(1));
         assert_eq!(media[1].tmdb_id, 303);
         assert_eq!(media[1].tmdb_type, MediaType::Tv);
         assert_eq!(media[1].title, "Show");
-        assert_eq!(media[1].sort, 2);
+        assert_eq!(media[1].sort, Sort::from(2));
     }
 
     #[test]
@@ -133,7 +132,7 @@ mod tests {
 
         let media = rank_trending_videos(&items);
         assert_eq!(media.len(), 1);
-        assert_eq!(media[0].sort, 1);
+        assert_eq!(media[0].sort, Sort::from(1));
     }
 
     #[test]
@@ -169,8 +168,8 @@ mod tests {
 
         assert_eq!(media.len(), 2);
         assert_eq!(media[0].title, "First visible");
-        assert_eq!(media[0].sort, 1);
+        assert_eq!(media[0].sort, Sort::from(1));
         assert_eq!(media[1].title, "Second visible");
-        assert_eq!(media[1].sort, 2);
+        assert_eq!(media[1].sort, Sort::from(2));
     }
 }

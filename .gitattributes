@@ -3,6 +3,6 @@
 *.jpeg -text
 *.svg  -text
 # LFS files
-data/cache/simple_cache.mpbr filter=lfs diff=lfs merge=lfs -text
+data/cache/simple_cache.ecache filter=lfs diff=lfs merge=lfs -text
 data/covers/**/*.jpg filter=lfs diff=lfs merge=lfs -text
 data/covers/**/*.png filter=lfs diff=lfs merge=lfs -text

@@ -105,7 +105,7 @@ mod tests {
                     MediaType::Tv
                 },
                 title: format!("Item {rank}"),
-                sort: rank as i64,
+                sort: (rank as i64 + 1).into(),
             })
             .collect::<Vec<_>>();
 

@@ -1,13 +1,9 @@
-use std::str::FromStr;
-
-use anyhow::Context;
-use emos_http::RequestBuilderExt;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::Client;
-use crate::media::Page;
+use crate::client::Page;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct TvSeries {
@@ -218,81 +214,30 @@ impl Client {
         year: Option<impl AsRef<str>>,
         page: Option<u64>,
     ) -> anyhow::Result<Page<TvSeries>> {
-        let url = format!("{}/search/tv", self.base_url);
-        let mut request = self.client.get(&url).query(&[("query", query)]);
-
-        if let Some(y) = year
-            && let Ok(_year) = i32::from_str(y.as_ref())
-        {
-            request = request.query(&[("year", y.as_ref())]);
-        }
-        if let Some(p) = page {
-            request = request.query(&[("page", p)]);
-        }
-
-        let result = request
-            .send_json()
+        let year = year.filter(|value| value.as_ref().parse::<i32>().is_ok());
+        self.search("tv", query, year.as_ref().map(AsRef::as_ref), page)
             .await
-            .context("Failed to parse search_tv response")?;
-        Ok(result)
     }
 
     pub async fn tv_popular(&self, page: Option<u64>) -> anyhow::Result<Page<TvSeries>> {
-        let url = format!("{}/tv/popular", self.base_url);
-        let mut request = self.client.get(&url);
-
-        if let Some(p) = page {
-            request = request.query(&[("page", p)]);
-        }
-
-        let result = request
-            .send_json()
-            .await
-            .context("Failed to parse tv_popular response")?;
-        Ok(result)
+        self.popular("tv", page).await
     }
 
-    pub async fn high_rated_scifi_tv(&self, page: Option<u64>) -> anyhow::Result<Page<TvSeries>> {
-        let url = format!("{}/discover/tv", self.base_url);
-
-        let request = self.client.get(&url).query(&[
-            ("sort_by", "vote_average.desc"),
-            ("vote_count.gte", "500"),
-            ("vote_average.gte", "7.5"),
-            ("with_genres", "10765"), // sci-fi & fantasy
-            ("page", &page.unwrap_or(1).to_string()),
-        ]);
-
-        let result = request
-            .send_json()
-            .await
-            .context("Failed to parse high_rated_scifi_tv response")?;
-        Ok(result)
+    pub(crate) async fn high_rated_scifi_tv(
+        &self,
+        page: Option<u64>,
+    ) -> anyhow::Result<Page<TvSeries>> {
+        self.high_rated("tv", "10765", page).await
     }
 
     /// Get TV series details by TMDB ID
     /// https://developer.themoviedb.org/reference/tv-series-details
     pub async fn get_tv(&self, tv_id: &str) -> anyhow::Result<TvSeries> {
-        let url = format!("{}/tv/{}", self.base_url, tv_id);
-        let result = self
-            .client
-            .get(&url)
-            .send_json()
-            .await
-            .context("Failed to parse get_tv response")?;
-        Ok(result)
+        self.details(&format!("tv/{tv_id}")).await
     }
 
     pub async fn tv_details(&self, series_id: u64) -> anyhow::Result<TvSeriesDetails> {
-        let url = format!("{}/tv/{series_id}", self.base_url);
-
-        let result = self
-            .client
-            .get(&url)
-            .send_json()
-            .await
-            .context("Failed to parse tv_details response")?;
-        Ok(result)
+        self.details(&format!("tv/{series_id}")).await
     }
 }
 

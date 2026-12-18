@@ -1,19 +1,21 @@
 # emos-cache
 
-`FileCache<V>` stores a map with string keys in a local `.mpbr` file. Values use
-MessagePack and Brotli compression, and the map is loaded lazily on first access.
+`FileCache<V>` stores a map with string keys in a local `.ecache` file. Values are
+serialized with `postcard`, indexed in memory via `foldhash` under a `parking_lot::RwLock`,
+and persisted atomically as deterministic, IEEE CRC32-checked, whole-snapshot LZ4-compressed
+binary files.
 
-The public API provides `new`, `get`, `set`, `delete`, and `save`. Call `save().await`
-to persist pending changes and report write errors. The loaded map stays available
-until the cache is dropped, including after an empty save. Drop also attempts to
-save pending changes synchronously. An explicit save detects an external write
-when the file size differs from the previously observed size; equal-size writes
-and writes after that check can go undetected.
+## Public API
 
-Entries do not expire. The on-disk `expiry_timestamp` field is retained so existing
-cache files remain readable; new entries write zero.
+Import `use emos_cache::FileCache;` and call:
 
-The implementation and its tests live in the private `file` module. Import the
-public type with `use emos_cache::FileCache`.
+- `FileCache::new(path)` — prepares a lazy cache handle targeting `<path>.ecache`
+- `path(&self)` — returns the resolved `.ecache` path
+- `get(&self, key)` — lazily loads the snapshot on first access and decodes the entry
+- `set(&self, key, value)` — encodes the value and updates the in-memory map if changed
+- `delete(&self, key)` — removes an entry if present
+- `save(&self)` — atomically writes pending changes and reports external-write conflicts
 
-Originally adapted from <https://gitlab.com/lib.rs/main>.
+`Drop` performs a best-effort synchronous `save` if pending changes remain. External
+writes are detected before atomic rename by comparing file length, modification time,
+and (on Unix) inode number against the last observed state.

@@ -11,9 +11,11 @@ emos-client.workspace = true
 sqlx.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
-tracing-subscriber.workspace = true
-tokio.workspace = true
 serde.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

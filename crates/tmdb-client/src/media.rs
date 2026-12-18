@@ -1,19 +1,10 @@
-use anyhow::Context;
-use emos_http::RequestBuilderExt;
 use serde::Deserialize;
 use serde::Serialize;
 
 use crate::Client;
+pub use crate::client::Page;
 use crate::movie::Movie;
 use crate::tv::TvSeries;
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct Page<T> {
-    pub page: u64,
-    pub results: Vec<T>,
-    pub total_pages: u64,
-    pub total_results: u64,
-}
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "media_type", rename_all = "lowercase")]
@@ -41,23 +32,20 @@ pub struct Person {
 }
 
 impl Client {
+    /// Collect both rankings separately so each retains its own source order.
+    pub async fn high_rated_scifi(&self) -> anyhow::Result<(Vec<TvSeries>, Vec<Movie>)> {
+        let tv = Page::collect_all(async |page| self.high_rated_scifi_tv(Some(page)).await).await?;
+        let movies =
+            Page::collect_all(async |page| self.high_rated_scifi_movie(Some(page)).await).await?;
+        Ok((tv, movies))
+    }
+
     pub async fn search_multi(
         &self,
         query: &str,
         page: Option<u64>,
     ) -> anyhow::Result<Page<MediaItem>> {
-        let url = format!("{}/search/multi", self.base_url);
-        let mut request = self.client.get(&url).query(&[("query", query)]);
-
-        if let Some(p) = page {
-            request = request.query(&[("page", p)]);
-        }
-
-        let result = request
-            .send_json()
-            .await
-            .context("Failed to parse search_multi response")?;
-        Ok(result)
+        self.search("multi", query, None, page).await
     }
 }
 

@@ -1,10 +1,8 @@
-use anyhow::Context;
-use emos_http::RequestBuilderExt;
 use serde::Deserialize;
 use serde::Serialize;
 
 use crate::Client;
-use crate::media::Page;
+use crate::client::Page;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Movie {
@@ -37,67 +35,25 @@ impl Client {
         year: Option<impl AsRef<str>>,
         page: Option<u64>,
     ) -> anyhow::Result<Page<Movie>> {
-        let url = format!("{}/search/movie", self.base_url);
-        let mut request = self.client.get(&url).query(&[("query", query)]);
-
-        if let Some(y) = year {
-            request = request.query(&[("year", y.as_ref())]);
-        }
-        if let Some(p) = page {
-            request = request.query(&[("page", p)]);
-        }
-
-        let result = request
-            .send_json()
+        self.search("movie", query, year.as_ref().map(AsRef::as_ref), page)
             .await
-            .context("Failed to parse search_movie response")?;
-        Ok(result)
     }
 
     pub async fn movie_popular(&self, page: Option<u64>) -> anyhow::Result<Page<Movie>> {
-        let url = format!("{}/movie/popular", self.base_url);
-        let mut request = self.client.get(&url);
-
-        if let Some(p) = page {
-            request = request.query(&[("page", p)]);
-        }
-
-        let result = request
-            .send_json()
-            .await
-            .context("Failed to parse movie_popular response")?;
-        Ok(result)
+        self.popular("movie", page).await
     }
 
-    pub async fn high_rated_scifi_movie(&self, page: Option<u64>) -> anyhow::Result<Page<Movie>> {
-        let url = format!("{}/discover/movie", self.base_url);
-
-        let request = self.client.get(&url).query(&[
-            ("sort_by", "vote_average.desc"),
-            ("vote_count.gte", "500"),
-            ("vote_average.gte", "7.5"),
-            ("with_genres", "878"), // sci-fi
-            ("page", &page.unwrap_or(1).to_string()),
-        ]);
-
-        let result = request
-            .send_json()
-            .await
-            .context("Failed to parse high_rated_scifi_movie response")?;
-        Ok(result)
+    pub(crate) async fn high_rated_scifi_movie(
+        &self,
+        page: Option<u64>,
+    ) -> anyhow::Result<Page<Movie>> {
+        self.high_rated("movie", "878", page).await
     }
 
     /// Get movie details by TMDB ID
     /// https://developer.themoviedb.org/reference/movie-details
     pub async fn get_movie(&self, movie_id: &str) -> anyhow::Result<Movie> {
-        let url = format!("{}/movie/{}", self.base_url, movie_id);
-        let result = self
-            .client
-            .get(&url)
-            .send_json()
-            .await
-            .context("Failed to parse get_movie response")?;
-        Ok(result)
+        self.details(&format!("movie/{movie_id}")).await
     }
 }
 

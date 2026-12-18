@@ -6,6 +6,7 @@ use base64::engine::general_purpose::STANDARD;
 use chrono::Local;
 use emos_http::RequestBuilderExt;
 use hmac::Hmac;
+use hmac::KeyInit;
 use hmac::Mac;
 use rand::prelude::*;
 use rand::rng;
